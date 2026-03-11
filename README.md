@@ -1,36 +1,91 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🚀 Terraform VM Forge
 
-## Getting Started
+**Terraform VM Forge** est une application moderne conçue pour simplifier le provisionnement d'infrastructures sur Google Cloud Platform (GCP). Elle offre une interface élégante et sécurisée pour générer et exécuter du code Terraform en un clic.
 
-First, run the development server:
+---
 
+## ✨ Fonctionnalités
+
+- **Authentification Flexible** : Connectez-vous via l'application-default credentials (CLI gcloud) ou via une clé de compte de service JSON.
+- **Sélection Gérée** : Récupération dynamique et en temps réel de vos projets GCP, des zones disponibles et du catalogue complet des types de machines.
+- **Déploiement "One-Click"** : Automatisez la chaîne complète `init -> plan -> apply` avec un seul bouton.
+- **Sécurité renforcée** : Confirmations explicites avant chaque action critique.
+- **Thèmes Personnalisables** : Basculez entre un mode **Sombre** (Nuit) et un mode **Clair** (Jour) avec un fond blanc pur et des contrastes optimisés.
+- **Multi-plateforme** : Disponible en version Web et en application Desktop (Electron).
+- ** Terminal Intégré** : Suivez l'exécution de Terraform en temps réel directement dans l'interface.
+
+---
+
+## 🛠️ Installation
+
+### Prérequis
+- [Node.js](https://nodejs.org/) (v18+)
+- [Google Cloud CLI](https://cloud.google.com/sdk/docs/install)
+- [Terraform](https://www.terraform.io/downloads)
+
+### Étapes
+1. Clonez le dépôt.
+2. Installez les dépendances :
+   ```bash
+   npm install
+   ```
+
+---
+
+## 🚀 Utilisation
+
+### Mode Développement
+Pour lancer l'application en mode développement avec rechargement automatique :
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Mode Production (Recommandé)
+Nous avons mis en place une commande simplifiée pour lancer l'application en mode production.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Option 1 : Utilisation de l'alias (recommandé)**
+Si l'alias est configuré (voir section Configuration ci-dessous), tapez simplement :
+```bash
+terra
+```
+Pour changer le port :
+```bash
+terra 3001
+```
+Pour lancer la version Desktop :
+```bash
+terra --electron
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**Option 2 : Utilisation directe du script**
+```bash
+./run_app.sh [--port XXXX] [--electron]
+```
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## ⚙️ Configuration de l'Alias (Mac)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Pour lancer l'application de n'importe où, ajoutez cette ligne à votre fichier `~/.zshrc` :
+```bash
+alias terra='/Users/zento/Documents/perso/application/terraformApp/run_app.sh'
+```
+Puis rechargez votre configuration : `source ~/.zshrc`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
+## 🏗️ Architecture du Projet
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **Frontend** : Next.js 16 (App Router) + React 19.
+- **UI** : Vanilla CSS avec Design System dynamique (Glassmorphism).
+- **Backend API** : Routeurs Next.js pour l'interaction avec GCP et Terraform.
+- **Desktop** : Electron pour l'encapsulation native.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+## 🛡️ Sécurité Terraform
+L'application génère un fichier `main.tf` optimisé avec :
+- Adresse IP statique réservée.
+- Injection de clés SSH sécurisée.
+- Support du OS Login.
+- Whitelisting IP pour le port 22 et 80/443.
