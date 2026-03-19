@@ -5,10 +5,14 @@ export async function POST(req: NextRequest) {
     const data = await req.json();
     
     const {
-      projectId, region, zone, vmName, machineType, imageFamily, imageProject,
-      sshUser, sshPublicKey, ipName, diskSize, diskType, allowHttp, allowHttps,
+      projectId, region, zone, vmName: rawVmName, machineType, imageFamily, imageProject,
+      sshUser, sshPublicKey, ipName: rawIpName, diskSize, diskType, allowHttp, allowHttps,
       serviceAccount, enableOsLogin, webAllowedIps, sshAllowedIps
     } = data;
+
+    // Sanitize names for GCP (lowercase, no special chars)
+    const vmName = (rawVmName || 'default').replace(/[^a-z0-9-]/gi, '-').toLowerCase().replace(/^-+|-+$/g, '');
+    const ipName = (rawIpName || 'static-ip').replace(/[^a-z0-9-]/gi, '-').toLowerCase().replace(/^-+|-+$/g, '');
 
     const tags = [];
     const firewallRules = [];
@@ -24,7 +28,10 @@ export async function POST(req: NextRequest) {
 resource "google_compute_firewall" "web_whitelist" {
   name    = "web-whitelist-${vmName}"
   network = "default"
-  allow { protocol = "tcp"; ports = [${ports.join(', ')}] }
+  allow {
+    protocol = "tcp"
+    ports    = [${ports.join(', ')}]
+  }
   target_tags = ["web-whitelist-access"]
   source_ranges = [${ipList}]
 }`);
@@ -41,7 +48,10 @@ resource "google_compute_firewall" "web_whitelist" {
 resource "google_compute_firewall" "ssh_whitelist" {
   name    = "ssh-whitelist-${vmName}"
   network = "default"
-  allow { protocol = "tcp"; ports = ["22"] }
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
+  }
   target_tags = ["ssh-whitelist-access"]
   source_ranges = [${ipList}]
 }`);
@@ -64,14 +74,27 @@ resource "google_compute_firewall" "ssh_whitelist" {
   region  = "${region}"
   zone    = "${zone}"
 }
-resource "google_compute_address" "static_ip" { name = "${ipName}" }
+resource "google_compute_address" "static_ip" {
+  name = "${ipName}"
+}
 resource "google_compute_instance" "vm_instance" {
   name         = "${vmName}"
   machine_type = "${machineType}"
   zone         = "${zone}"
   tags         = ${JSON.stringify(tags)}
-  boot_disk { initialize_params { image = "${imageProject}/${imageFamily}"; size = ${diskSize}; type = "${diskType}" } }
-  network_interface { network = "default"; access_config { nat_ip = google_compute_address.static_ip.address } }
+  boot_disk {
+    initialize_params {
+      image = "${imageProject}/${imageFamily}"
+      size  = ${diskSize}
+      type  = "${diskType}"
+    }
+  }
+  network_interface {
+    network = "default"
+    access_config {
+      nat_ip = google_compute_address.static_ip.address
+    }
+  }
   metadata = {
     ssh-keys = <<EOT\n${sshUser}:${sshPublicKey}\nEOT
     enable-oslogin = "${enableOsLogin ? 'TRUE' : 'FALSE'}"
@@ -79,7 +102,9 @@ resource "google_compute_instance" "vm_instance" {
 ${saBlock}
 }
 ${firewallRules.join('\n')}
-output "instance_ip" { value = google_compute_address.static_ip.address }
+output "instance_ip" {
+  value = google_compute_address.static_ip.address
+}
 `;
 
     return NextResponse.json({ files: [{ name: 'main.tf', content: mainTf }] });
