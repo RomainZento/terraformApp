@@ -49,7 +49,9 @@ export default function Home() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [projects, setProjects] = useState<{ projectId: string; name: string }[]>([]);
   const [credentials, setCredentials] = useState('');
-  const [sshKeys, setSshKeys] = useState<SSHKeys | null>(null);
+  const [sshKeys, setSshKeys] = useState<{ privateKey?: string; publicKey: string } | null>(null);
+  const [sshMode, setSshMode] = useState<'generate' | 'paste'>('generate');
+  const [pastedPublicKey, setPastedPublicKey] = useState('');
   const [activeStep, setActiveStep] = useState(1);
   const [authMode, setAuthMode] = useState<'json' | 'local'>('local');
   const [localStatus, setLocalStatus] = useState<LocalStatus | null>(null);
@@ -124,6 +126,7 @@ export default function Home() {
 
   const fetchZones = async (projId: string) => {
     setFetchingOptions(true);
+    setZones([]); // On vide la liste précédente
     try {
       const resp = await fetch('/api/gcp/zones', {
         method: 'POST',
@@ -134,11 +137,20 @@ export default function Home() {
         })
       });
       const data = await resp.json();
-      if (data.zones) {
+      if (resp.ok && data.zones) {
         setZones(data.zones);
+        // Si la zone actuelle n'est pas dans la nouvelle liste, on prend la première par défaut
+        if (data.zones.length > 0 && !data.zones.find((z: { name: string }) => z.name === formData.zone)) {
+            setFormData(prev => ({ ...prev, zone: data.zones[0].name, region: data.zones[0].region }));
+        }
+      } else {
+        const errorMsg = data.error || 'Impossible de récupérer les zones. Vérifiez que l\'API Compute Engine est activée.';
+        console.error('Error fetching zones:', errorMsg);
+        alert(errorMsg);
       }
     } catch (error) {
       console.error('Error fetching zones:', error);
+      alert('Erreur réseau lors de la récupération des zones.');
     } finally {
       setFetchingOptions(false);
     }
@@ -146,6 +158,7 @@ export default function Home() {
 
   const fetchMachineTypes = async (projId: string, zone: string) => {
     setFetchingOptions(true);
+    setMachineTypes([]); // On vide la liste précédente
     try {
       const resp = await fetch('/api/gcp/machine-types', {
         method: 'POST',
@@ -157,8 +170,11 @@ export default function Home() {
         })
       });
       const data = await resp.json();
-      if (data.machineTypes) {
+      if (resp.ok && data.machineTypes) {
         setMachineTypes(data.machineTypes);
+      } else {
+        console.error('Error fetching machine types:', data.error);
+        // On ne bloque pas avec une alerte ici car il y a des valeurs par défaut
       }
     } catch (error) {
       console.error('Error fetching machine types:', error);
@@ -250,13 +266,21 @@ export default function Home() {
   };
 
   const downloadPrivateKey = () => {
-    if (!sshKeys) return;
+    if (!sshKeys || !sshKeys.privateKey) return;
     const element = document.createElement('a');
     const file = new Blob([sshKeys.privateKey], { type: 'text/plain' });
     element.href = URL.createObjectURL(file);
     element.download = `${formData.vmName}_id_rsa`;
     document.body.appendChild(element);
     element.click();
+  };
+
+  const handlePasteKey = () => {
+    if (!pastedPublicKey.trim()) {
+      alert('Veuillez coller une clé publique valide');
+      return;
+    }
+    setSshKeys({ publicKey: pastedPublicKey.trim() });
   };
 
   const generateTerraform = async () => {
@@ -784,24 +808,65 @@ export default function Home() {
               flexDirection: 'column',
               gap: '1rem'
             }}>
-              {!sshKeys ? (
-                <div style={{ textAlign: 'center' }}>
-                  <p style={{ fontSize: '0.875rem', color: 'var(--muted)', marginBottom: '1rem' }}>
-                    Generate a new SSH key pair for secure access. The public key will be injected into the VM metadata.
-                  </p>
-                  <button className="secondary" onClick={generateSSH} disabled={loading}>
-                    Generate SSH Keys
-                  </button>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <CheckCircle size={18} color="var(--status-success)" />
-                    <span style={{ fontSize: '0.875rem', color: 'var(--foreground)' }}>SSH Key Pair Ready</span>
+              <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border)', paddingBottom: '1rem' }}>
+                <button
+                  className={sshMode === 'generate' ? 'primary' : 'secondary'}
+                  style={{ flex: 1, fontSize: '0.875rem' }}
+                  onClick={() => setSshMode('generate')}
+                >
+                  Générer une clé
+                </button>
+                <button
+                  className={sshMode === 'paste' ? 'primary' : 'secondary'}
+                  style={{ flex: 1, fontSize: '0.875rem' }}
+                  onClick={() => setSshMode('paste')}
+                >
+                  Coller ma clé publique
+                </button>
+              </div>
+
+              {sshMode === 'generate' ? (
+                !sshKeys ? (
+                  <div style={{ textAlign: 'center' }}>
+                    <p style={{ fontSize: '0.875rem', color: 'var(--muted)', marginBottom: '1rem' }}>
+                      Générez une nouvelle paire de clés SSH pour un accès sécurisé.
+                    </p>
+                    <button className="secondary" onClick={generateSSH} disabled={loading}>
+                      Générer les clés SSH
+                    </button>
                   </div>
-                  <button className="secondary" onClick={downloadPrivateKey} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <Download size={16} /> Download Private Key
-                  </button>
+                ) : (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <CheckCircle size={18} color="var(--status-success)" />
+                      <span style={{ fontSize: '0.875rem', color: 'var(--foreground)' }}>Clé SSH prête</span>
+                    </div>
+                    {sshKeys.privateKey && (
+                      <button className="secondary" onClick={downloadPrivateKey} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.75rem', padding: '0.4rem 0.8rem' }}>
+                        <Download size={14} /> Télécharger la clé privée
+                      </button>
+                    )}
+                  </div>
+                )
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                  <textarea
+                    rows={3}
+                    placeholder="ssh-rsa AAAAB3NzaC1yc..."
+                    value={pastedPublicKey}
+                    onChange={(e) => setPastedPublicKey(e.target.value)}
+                    style={{ width: '100%', fontSize: '0.875rem', fontFamily: 'monospace' }}
+                  />
+                  {!sshKeys || sshKeys.privateKey ? (
+                    <button className="secondary" onClick={handlePasteKey}>
+                      Utiliser cette clé
+                    </button>
+                  ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <CheckCircle size={18} color="var(--status-success)" />
+                      <span style={{ fontSize: '0.875rem', color: 'var(--foreground)' }}>Clé publique importée</span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
